@@ -2,7 +2,9 @@ package com.yourname.dddplugin;
 
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.ide.IdeView;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.actionSystem.LangDataKeys;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.yourname.dddplugin.core.ActionContext;
@@ -57,12 +59,10 @@ public class DddNewFileAction extends AnAction {
      */
     @Override
     public void update(@NotNull AnActionEvent e) {
-        Project project       = e.getData(CommonDataKeys.PROJECT);
-        VirtualFile selection = e.getData(CommonDataKeys.VIRTUAL_FILE);
+        Project project = e.getData(CommonDataKeys.PROJECT);
+        VirtualFile directory = getTargetDirectory(e);
 
-        boolean enabled = project != null
-                && selection != null
-                && selection.isDirectory();
+        boolean enabled = project != null && directory != null && directory.isDirectory();
 
         e.getPresentation().setEnabledAndVisible(enabled);
     }
@@ -80,10 +80,10 @@ public class DddNewFileAction extends AnAction {
      */
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
-        Project project       = e.getData(CommonDataKeys.PROJECT);
-        VirtualFile selection = e.getData(CommonDataKeys.VIRTUAL_FILE);
+        Project project = e.getData(CommonDataKeys.PROJECT);
+        VirtualFile directory = getTargetDirectory(e);
 
-        if (project == null || selection == null || !selection.isDirectory()) return;
+        if (project == null || directory == null || !directory.isDirectory()) return;
 
         // Build the immutable context value object.
         // project.getBasePath() is the filesystem root of the project (non-null for disk projects).
@@ -93,9 +93,23 @@ public class DddNewFileAction extends AnAction {
             return;
         }
 
-        ActionContext context = new ActionContext(projectPath, selection.getPath());
+        ActionContext context = new ActionContext(projectPath, directory.getPath());
 
         // Hand off to the orchestrator — this class stays thin.
         new GenerationOrchestrator().generate(project, context);
+    }
+
+    private VirtualFile getTargetDirectory(@NotNull AnActionEvent e) {
+        IdeView ideView = e.getData(LangDataKeys.IDE_VIEW);
+        if (ideView != null && ideView.getOrChooseDirectory() != null) {
+            return ideView.getOrChooseDirectory().getVirtualFile();
+        }
+
+        VirtualFile selection = e.getData(CommonDataKeys.VIRTUAL_FILE);
+        if (selection != null && selection.isDirectory()) {
+            return selection;
+        }
+
+        return null;
     }
 }

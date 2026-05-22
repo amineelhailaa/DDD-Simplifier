@@ -104,8 +104,8 @@ public class DddTemplateSettings implements PersistentStateComponent<DddTemplate
      * @param name  the template name; must not be blank.
      * @param model the model whose current selection to save.
      */
-    public void saveTemplate(@NotNull String name, @NotNull DddTreeModel model) {
-        DddTemplateDto dto = DddTemplateDto.fromModel(name, model);
+    public void saveTemplate(@NotNull String name, @NotNull DddTreeModel model, boolean createJavaFiles) {
+        DddTemplateDto dto = DddTemplateDto.fromModel(name, model, createJavaFiles);
         // Replace existing entry with the same name, or append.
         List<DddTemplateDto> list = state.templates;
         for (int i = 0; i < list.size(); i++) {

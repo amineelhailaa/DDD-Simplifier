@@ -1,174 +1,234 @@
 package com.yourname.dddplugin.core;
 
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
-/**
- * Pure-Java model of the DDD scaffold hierarchy.
- *
- * <p>The four top-level layers are modelled as {@link Layer}. Each layer owns a fixed set of
- * {@link Node} entries (sub-packages / archetypes). The checked/unchecked state of every node is
- * held in {@code selectedNodes}; the UI widget reads and writes through this object so the
- * selection can be validated and serialised without any Swing dependency.
- */
 public final class DddTreeModel {
 
-    // -------------------------------------------------------------------------
-    // Enumeration of DDD layers
-    // -------------------------------------------------------------------------
+    public static final String ROOT_ID = "root";
+    public static final String CONTEXT_PLACEHOLDER = "${context}";
 
-    public enum Layer {
-        DOMAIN,
-        APPLICATION,
-        INFRASTRUCTURE,
-        PRESENTATION
-    }
+    private final DddTreeNode root;
 
-    // -------------------------------------------------------------------------
-    // Enumeration of all scaffold nodes, grouped by layer
-    // -------------------------------------------------------------------------
-
-    public enum Node {
-        // Domain layer
-        DOMAIN_ENTITIES(Layer.DOMAIN, "entities"),
-        DOMAIN_VALUE_OBJECTS(Layer.DOMAIN, "valueobjects"),
-        DOMAIN_AGGREGATES(Layer.DOMAIN, "aggregates"),
-        DOMAIN_REPOSITORIES(Layer.DOMAIN, "repositories"),
-        DOMAIN_EVENTS(Layer.DOMAIN, "events"),
-        DOMAIN_SERVICES(Layer.DOMAIN, "services"),
-
-        // Application layer
-        APPLICATION_USE_CASES(Layer.APPLICATION, "usecases"),
-        APPLICATION_SERVICES(Layer.APPLICATION, "services"),
-        APPLICATION_DTOS(Layer.APPLICATION, "dtos"),
-        APPLICATION_PORTS(Layer.APPLICATION, "ports"),
-
-        // Infrastructure layer
-        INFRASTRUCTURE_PERSISTENCE(Layer.INFRASTRUCTURE, "persistence"),
-        INFRASTRUCTURE_MESSAGING(Layer.INFRASTRUCTURE, "messaging"),
-        INFRASTRUCTURE_CONFIG(Layer.INFRASTRUCTURE, "config"),
-        INFRASTRUCTURE_ADAPTERS(Layer.INFRASTRUCTURE, "adapters"),
-
-        // Presentation layer
-        PRESENTATION_CONTROLLERS(Layer.PRESENTATION, "controllers"),
-        PRESENTATION_VIEWS(Layer.PRESENTATION, "views"),
-        PRESENTATION_PRESENTERS(Layer.PRESENTATION, "presenters");
-
-        private final Layer layer;
-        private final String directoryName;
-
-        Node(Layer layer, String directoryName) {
-            this.layer = layer;
-            this.directoryName = directoryName;
-        }
-
-        public Layer layer() {
-            return layer;
-        }
-
-        /** The sub-package directory name this node generates, e.g. {@code "entities"}. */
-        public String directoryName() {
-            return directoryName;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // State
-    // -------------------------------------------------------------------------
-
-    private final Set<Node> selectedNodes;
-
-    // -------------------------------------------------------------------------
-    // Constructors
-    // -------------------------------------------------------------------------
-
-    /** Creates a model with every node selected (the default "full scaffold" state). */
     public DddTreeModel() {
-        this.selectedNodes = EnumSet.allOf(Node.class);
+        this(defaultRoot());
     }
 
-    /** Creates a model with only the explicitly provided nodes selected. */
-    public DddTreeModel(Set<Node> selectedNodes) {
-        this.selectedNodes = selectedNodes.isEmpty()
-                ? EnumSet.noneOf(Node.class)
-                : EnumSet.copyOf(selectedNodes);
+    public DddTreeModel(DddTreeNode root) {
+        this.root = Objects.requireNonNull(root, "root must not be null");
     }
 
-    // -------------------------------------------------------------------------
-    // Selection mutators (used by the UI layer)
-    // -------------------------------------------------------------------------
-
-    public void select(Node node) {
-        selectedNodes.add(node);
+    public DddTreeNode root() {
+        return root;
     }
 
-    public void deselect(Node node) {
-        selectedNodes.remove(node);
+    public List<String> selectedDirectoryPaths(String contextName) {
+        List<String> paths = new ArrayList<>();
+        collectSelectedPaths(root, "", sanitizePathSegment(contextName), paths);
+        return Collections.unmodifiableList(paths);
     }
 
-    public void setSelected(Node node, boolean selected) {
-        if (selected) {
-            select(node);
-        } else {
-            deselect(node);
-        }
+    public boolean hasSelectedDirectories() {
+        return root.children.stream().anyMatch(DddTreeNode::hasSelectedDescendantOrSelf);
     }
 
-    // -------------------------------------------------------------------------
-    // Queries
-    // -------------------------------------------------------------------------
-
-    public boolean isSelected(Node node) {
-        return selectedNodes.contains(node);
+    public Optional<DddTreeNode> findById(String id) {
+        return findById(root, id);
     }
 
-    public boolean isLayerFullySelected(Layer layer) {
-        return nodesForLayer(layer).stream().allMatch(selectedNodes::contains);
+    public DddTreeNode addChild(DddTreeNode parent, String name) {
+        String segment = sanitizePathSegment(name);
+        DddTreeNode child = DddTreeNode.custom(name.strip(), segment);
+        parent.addChild(child);
+        return child;
     }
 
-    public boolean isLayerPartiallySelected(Layer layer) {
-        Set<Node> layerNodes = nodesForLayer(layer);
-        long selectedCount = layerNodes.stream().filter(selectedNodes::contains).count();
-        return selectedCount > 0 && selectedCount < layerNodes.size();
+    public boolean remove(DddTreeNode node) {
+        if (node == null || node == root) return false;
+        return remove(root, node);
     }
 
-    /** Returns an unmodifiable snapshot of currently selected nodes. */
-    public Set<Node> selectedNodes() {
-        return Collections.unmodifiableSet(selectedNodes);
+    public boolean moveUp(DddTreeNode node) {
+        return move(node, -1);
     }
 
-    /**
-     * Returns the selected nodes grouped by layer, preserving insertion order within each group.
-     * Layers with no selected nodes are omitted from the map.
-     */
-    public Map<Layer, Set<Node>> selectedNodesByLayer() {
-        Map<Layer, Set<Node>> result = new EnumMap<>(Layer.class);
-        for (Node node : selectedNodes) {
-            result.computeIfAbsent(node.layer(), l -> EnumSet.noneOf(Node.class)).add(node);
-        }
-        return Collections.unmodifiableMap(result);
+    public boolean moveDown(DddTreeNode node) {
+        return move(node, 1);
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
+    public static DddTreeModel defaultModel() {
+        return new DddTreeModel();
+    }
 
-    /** Returns all nodes belonging to the given layer. */
-    public static Set<Node> nodesForLayer(Layer layer) {
-        Set<Node> result = EnumSet.noneOf(Node.class);
-        for (Node node : Node.values()) {
-            if (node.layer() == layer) {
-                result.add(node);
+    public static String sanitizePathSegment(String raw) {
+        if (raw == null || raw.isBlank()) return "folder";
+        String cleaned = raw.strip()
+                .replaceAll("([a-z])([A-Z])", "$1-$2")
+                .replaceAll("[^A-Za-z0-9_-]+", "-")
+                .replaceAll("-+", "-")
+                .replaceAll("^-|-$", "")
+                .toLowerCase();
+        return cleaned.isBlank() ? "folder" : cleaned;
+    }
+
+    private static DddTreeNode defaultRoot() {
+        DddTreeNode root = DddTreeNode.system(ROOT_ID, "DDD Structure", "");
+
+        DddTreeNode domain = DddTreeNode.system("domain", "Domain", "domain");
+        DddTreeNode aggregates = DddTreeNode.system("domain.aggregates", "Aggregates", "aggregates");
+        DddTreeNode aggregateRoot = DddTreeNode.system("domain.aggregates.context", "Bounded Context Aggregate", CONTEXT_PLACEHOLDER);
+        aggregateRoot.addChild(DddTreeNode.system("domain.aggregates.context.entities", "Entities", "entities"));
+        aggregateRoot.addChild(DddTreeNode.system("domain.aggregates.context.valueobjects", "Value Objects", "valueobjects"));
+        aggregateRoot.addChild(DddTreeNode.system("domain.aggregates.context.events", "Events", "events"));
+        aggregateRoot.addChild(DddTreeNode.system("domain.aggregates.context.services", "Services", "services"));
+        aggregates.addChild(aggregateRoot);
+        domain.addChild(aggregates);
+        domain.addChild(DddTreeNode.system("domain.repositories", "Repositories", "repositories"));
+
+        DddTreeNode application = DddTreeNode.system("application", "Application", "application");
+        application.addChild(DddTreeNode.system("application.usecases", "Use Cases", "usecases"));
+        application.addChild(DddTreeNode.system("application.services", "Services", "services"));
+        application.addChild(DddTreeNode.system("application.dtos", "DTOs", "dtos"));
+        application.addChild(DddTreeNode.system("application.ports", "Ports", "ports"));
+
+        DddTreeNode infrastructure = DddTreeNode.system("infrastructure", "Infrastructure", "infrastructure");
+        infrastructure.addChild(DddTreeNode.system("infrastructure.persistence", "Persistence", "persistence"));
+        infrastructure.addChild(DddTreeNode.system("infrastructure.messaging", "Messaging", "messaging"));
+        infrastructure.addChild(DddTreeNode.system("infrastructure.config", "Config", "config"));
+        infrastructure.addChild(DddTreeNode.system("infrastructure.adapters", "Adapters", "adapters"));
+
+        DddTreeNode presentation = DddTreeNode.system("presentation", "Presentation", "presentation");
+        presentation.addChild(DddTreeNode.system("presentation.controllers", "Controllers", "controllers"));
+        presentation.addChild(DddTreeNode.system("presentation.views", "Views", "views"));
+        presentation.addChild(DddTreeNode.system("presentation.presenters", "Presenters", "presenters"));
+
+        DddTreeNode api = DddTreeNode.system("api", "API", "api");
+        api.addChild(DddTreeNode.system("api.controllers", "Controllers", "controllers"));
+        api.addChild(DddTreeNode.system("api.requests", "Requests", "requests"));
+        api.addChild(DddTreeNode.system("api.responses", "Responses", "responses"));
+
+        root.addChild(domain);
+        root.addChild(application);
+        root.addChild(infrastructure);
+        root.addChild(presentation);
+        root.addChild(api);
+
+        return root;
+    }
+
+    private void collectSelectedPaths(DddTreeNode node, String parentPath, String contextSegment, List<String> paths) {
+        String currentPath = parentPath;
+        if (node != root) {
+            String segment = CONTEXT_PLACEHOLDER.equals(node.pathSegment) ? contextSegment : node.pathSegment;
+            currentPath = parentPath.isBlank() ? segment : parentPath + "/" + segment;
+            if (node.selected) {
+                paths.add(currentPath);
             }
         }
-        return Collections.unmodifiableSet(result);
+        for (DddTreeNode child : node.children) {
+            collectSelectedPaths(child, currentPath, contextSegment, paths);
+        }
     }
 
-    @Override
-    public String toString() {
-        return "DddTreeModel{selectedNodes=" + selectedNodes + "}";
+    private Optional<DddTreeNode> findById(DddTreeNode node, String id) {
+        if (node.id.equals(id)) return Optional.of(node);
+        for (DddTreeNode child : node.children) {
+            Optional<DddTreeNode> found = findById(child, id);
+            if (found.isPresent()) return found;
+        }
+        return Optional.empty();
+    }
+
+    private boolean remove(DddTreeNode parent, DddTreeNode target) {
+        if (parent.children.remove(target)) return true;
+        for (DddTreeNode child : parent.children) {
+            if (remove(child, target)) return true;
+        }
+        return false;
+    }
+
+    private boolean move(DddTreeNode target, int delta) {
+        if (target == null || target == root) return false;
+        return move(root, target, delta);
+    }
+
+    private boolean move(DddTreeNode parent, DddTreeNode target, int delta) {
+        int index = parent.children.indexOf(target);
+        if (index >= 0) {
+            int newIndex = index + delta;
+            if (newIndex < 0 || newIndex >= parent.children.size()) return false;
+            Collections.swap(parent.children, index, newIndex);
+            return true;
+        }
+        for (DddTreeNode child : parent.children) {
+            if (move(child, target, delta)) return true;
+        }
+        return false;
+    }
+
+    public static final class DddTreeNode {
+        private final String id;
+        private String name;
+        private String pathSegment;
+        private boolean selected;
+        private final boolean custom;
+        private final List<DddTreeNode> children;
+
+        public DddTreeNode(String id, String name, String pathSegment, boolean selected, boolean custom, List<DddTreeNode> children) {
+            this.id = Objects.requireNonNull(id, "id must not be null");
+            this.name = Objects.requireNonNull(name, "name must not be null");
+            this.pathSegment = Objects.requireNonNull(pathSegment, "pathSegment must not be null");
+            this.selected = selected;
+            this.custom = custom;
+            this.children = new ArrayList<>(Objects.requireNonNull(children, "children must not be null"));
+        }
+
+        public static DddTreeNode system(String id, String name, String pathSegment) {
+            return new DddTreeNode(id, name, pathSegment, true, false, List.of());
+        }
+
+        public static DddTreeNode custom(String name, String pathSegment) {
+            return new DddTreeNode("custom." + UUID.randomUUID(), name, pathSegment, true, true, List.of());
+        }
+
+        public String id() { return id; }
+        public String name() { return name; }
+        public String pathSegment() { return pathSegment; }
+        public boolean selected() { return selected; }
+        public boolean custom() { return custom; }
+        public List<DddTreeNode> children() { return Collections.unmodifiableList(children); }
+
+        public void rename(String name) {
+            if (name == null || name.isBlank()) throw new IllegalArgumentException("Folder name must not be blank.");
+            this.name = name.strip();
+            this.pathSegment = sanitizePathSegment(name);
+        }
+
+        public void setSelected(boolean selected) {
+            this.selected = selected;
+        }
+
+        public void addChild(DddTreeNode child) {
+            children.add(Objects.requireNonNull(child, "child must not be null"));
+        }
+
+        public boolean hasSelectedDescendantOrSelf() {
+            if (selected) return true;
+            return children.stream().anyMatch(DddTreeNode::hasSelectedDescendantOrSelf);
+        }
+
+        public DddTreeNode copy() {
+            List<DddTreeNode> copiedChildren = children.stream().map(DddTreeNode::copy).toList();
+            return new DddTreeNode(id, name, pathSegment, selected, custom, copiedChildren);
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 }

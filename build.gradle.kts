@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.yourname"
-version = "1.0.0"
+version = "1.1.0"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -26,17 +26,17 @@ dependencies {
 
         // Bundled Java plugin — required for JavaFileType, Java PSI, and Java module APIs.
         bundledPlugin("com.intellij.java")
-
-        // Bytecode instrumentation for @NotNull / @Nullable checks at runtime.
-        instrumentationTools()
     }
 }
 
 intellijPlatform {
+
     pluginConfiguration {
         ideaVersion {
             // Minimum IDE build the plugin supports (2024.1 = build 241).
             sinceBuild = "241"
+            // Allow installation on current 2026.1 IDE builds (IU-261.*).
+            untilBuild = "261.*"
         }
     }
 }

@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <idea-plugin>
 
-    <!-- -----------------------------------------------------------------------
-         Plugin identity
-    ----------------------------------------------------------------------- -->
+    <!-- Plugin identity -->
     <id>com.yourname.dddplugin</id>
     <name>DDD Scaffold Generator</name>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <vendor>YourName</vendor>
     <description><![CDATA[
         Generates Domain-Driven Design scaffold structures from a wizard UI.<br/>
@@ -15,17 +13,11 @@
         (Domain, Application, Infrastructure, Presentation) with stub Java files.
     ]]></description>
 
-    <!-- -----------------------------------------------------------------------
-         Platform dependencies
-         com.intellij.modules.platform  — core IDE platform (actions, VFS, PSI base)
-         com.intellij.modules.java      — Java PSI, JavaFileType, Java-specific UI
-    ----------------------------------------------------------------------- -->
+    <!-- Platform dependencies -->
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.java</depends>
 
-    <!-- -----------------------------------------------------------------------
-         Extensions
-    ----------------------------------------------------------------------- -->
+    <!-- Extensions -->
     <extensions defaultExtensionNs="com.intellij">
 
         <!--
@@ -46,9 +38,7 @@
 
     </extensions>
 
-    <!-- -----------------------------------------------------------------------
-         Actions
-    ----------------------------------------------------------------------- -->
+    <!-- Actions -->
     <actions>
 
         <!--
